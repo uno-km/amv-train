@@ -5,6 +5,6 @@
 ---
 
 ## Architecture
-- `LoRALinear`: Low-rank weight matrix decomposition ($W = W_0 + rac{alpha}{r} B A$).
+- `LoRALinear`: Low-rank weight matrix decomposition ($W = W_0 + \frac{\alpha}{r} B A$).
 - Adapter weight serialization and deserialization via standard formats.
 - Freeze base model weights with zero backward gradient computation for frozen layers.

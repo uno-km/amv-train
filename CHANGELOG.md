@@ -109,7 +109,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SafeTensors I/O**: Native serialization and checkpointing without pickle vulnerabilities.
 
 ### Fixed
-- **Platform SSOT**: Migrated is_android and is_termux hardware probes to meva_vulkan_runtime.platform SSOT.
+- **Platform SSOT**: Migrated is_android and is_termux hardware probes to ameva_vulkan_runtime.platform SSOT.
 - **Vulkan Memory Leak**: Fixed tensor destruction lifecycle during backpropagation loops.
 - **Security**: Removed legacy plain-text SSH connection scripts and hardened .gitignore.
 

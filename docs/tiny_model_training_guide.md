@@ -165,7 +165,7 @@ criterion = nn.CrossEntropyLoss()
 
 # 4. Save & Merge Adapter
 checkpoint.save_lora_adapter(model, "whisper_lora.safetensors", adapter_name="cmd_v1")
-nn.merge_lora_adapters(model)  # Zero-overhead inference merge
+nn.merge_lora_adapters(model)  # Low-overhead inference merge
 ```
 
 ---

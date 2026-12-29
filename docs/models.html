@@ -88,7 +88,7 @@
             <ul>
                 <li><a href="models.html" class="active" data-i18n="common.nav.models">Tiny Models & LoRA Hub</a></li>
                 <li><a href="training-guide.html" data-i18n="common.nav.guide">Training Manual & Recipes</a></li>
-                <li><a href="api-reference.html" data-i18n="common.nav.apiReference">100% Full API Reference</a></li>
+                <li><a href="api-reference.html" data-i18n="common.nav.apiReference">Full API Reference</a></li>
                 <li><a href="advanced-parameters.html" data-i18n="common.nav.advancedParams">Mobile Memory & INT8</a></li>
                 <li><a href="benchmarks.html" data-i18n="common.nav.benchmarks">Benchmarks & Hardware</a></li>
                 <li><a href="versions.html" data-i18n="common.nav.versions">Version Archive</a></li>
@@ -148,7 +148,7 @@ for block in model.blocks:
 # Save lightweight adapter only (<30KB)
 checkpoint.save_lora_adapter(model, "whisper_lora.safetensors")
 
-# Merge into base weights for zero-overhead inference
+# Merge into base weights for low-overhead inference
 nn.merge_lora_adapters(model)</code></pre>
         </main>
     </div>

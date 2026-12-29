@@ -88,7 +88,7 @@
             <ul>
                 <li><a href="models.html" data-i18n="common.nav.models">Tiny Models & LoRA Hub</a></li>
                 <li><a href="training-guide.html" class="active" data-i18n="common.nav.guide">Training Manual & Recipes</a></li>
-                <li><a href="api-reference.html" data-i18n="common.nav.apiReference">100% Full API Reference</a></li>
+                <li><a href="api-reference.html" data-i18n="common.nav.apiReference">Full API Reference</a></li>
                 <li><a href="advanced-parameters.html" data-i18n="common.nav.advancedParams">Mobile Memory & INT8</a></li>
                 <li><a href="benchmarks.html" data-i18n="common.nav.benchmarks">Benchmarks & Hardware</a></li>
                 <li><a href="versions.html" data-i18n="common.nav.versions">Version Archive</a></li>
@@ -153,7 +153,7 @@ trainable_params = nn.adapter_parameters(model)
 optimizer = optim.AdamW(trainable_params, lr=0.02)
 # Save adapter
 checkpoint.save_lora_adapter(model, "whisper_lora.safetensors")
-# Merge for zero-overhead inference
+# Merge for low-overhead inference
 nn.merge_lora_adapters(model)</code></pre>
 
             <h3 style="margin-top: 32px;">4. Recommended Hyperparameter Matrix by Device RAM</h3>

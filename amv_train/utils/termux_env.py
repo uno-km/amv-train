@@ -7,7 +7,7 @@ Platform and Operating Environment Identification for Android Termux.
 
 변경 이력:
 - [PATCH] vulkan_available 체크 추가: /system/lib64/libvulkan.so 존재 여부 탐지.
-  ameva-runtime 설치 전 사전 환경 점검 시 사용됩니다.
+  amv-runtime 설치 전 사전 환경 점검 시 사용됩니다.
 - [PATCH] get_cpu_info() / get_storage_info() 의 except:pass 묵음 패턴 제거.
   모든 실패는 [amv-train] 태그와 함께 logging.debug 에 기록됩니다.
 """
@@ -38,7 +38,7 @@ def is_termux() -> bool:
 def check_vulkan_available() -> bool:
     """Android Bionic ICD 기반 Vulkan 드라이버 가용성을 확인합니다.
 
-    탐색 순서는 ameva-runtime 의 ICD 정책과 동일합니다:
+    탐색 순서는 amv-runtime 의 ICD 정책과 동일합니다:
     시스템 ICD 우선, Termux Mesa fallback.
 
     Returns:
@@ -119,7 +119,7 @@ def get_device_info() -> Dict[str, Any]:
         storage             : 저장소 정보 dict (total_gb, used_gb, free_gb)
         opencl_available    : OpenCL ICD 파일 존재 여부
         vulkan_available    : Android Bionic Vulkan ICD 파일 존재 여부
-                              (ameva-runtime 설치 전 사전 환경 점검용)
+                              (amv-runtime 설치 전 사전 환경 점검용)
     """
     return {
         "is_android": is_android(),
@@ -133,6 +133,6 @@ def get_device_info() -> Dict[str, Any]:
             os.path.exists("/system/vendor/lib64/libOpenCL.so")
             or os.path.exists("/vendor/lib64/libOpenCL.so")
         ),
-        # [신규] Vulkan ICD 가용성 — ameva-runtime 연동 전제조건 확인
+        # [신규] Vulkan ICD 가용성 — amv-runtime 연동 전제조건 확인
         "vulkan_available": check_vulkan_available(),
     }

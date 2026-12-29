@@ -6,22 +6,21 @@ amv_train.backend.vulkan_backend
 Vulkan GPU 가속 Compute Backend — BaseBackend ABC 준수 구현.
 
 아키텍처 전략:
-- matmul() (역전파 포함 핵심 GEMM): ameva-runtime 의 VulkanContext 를 통해 GPU 오프로딩.
+- matmul() (역전파 포함 핵심 GEMM): amv-runtime 의 VulkanContext 를 통해 GPU 오프로딩.
 - 그 외 모든 연산 (elementwise, activation 등): NumPyBackend 에 위임(Delegation).
   Vulkan compute shader 가 없는 연산에 대해 별도 커널 개발 없이 즉시 사용 가능.
 
 초기화 전략:
 - VulkanBackend() 생성 시 ameva Doctor 를 실행합니다.
-- Vulkan 가속 불가 환경에서는 ImportError 를 raise 하지 않고,
-  경고를 logging 에 기록하고 NumPy 완전 위임 모드로 투명하게 폴백합니다.
-- 이 덕분에 Trainer 코드 변경 없이 set_backend('vulkan') 만으로 GPU 가속 전환 가능.
+- Vulkan 가속 불가 환경에서는 이 객체가 NumPy 로만 동작하므로 amv_train.backend 가 "vulkan" 으로
+  등록하지 않습니다. 'auto' 는 numpy 를 고르고, set_backend('vulkan') 은 원인과 함께 ValueError 로 멈춥니다.
 
 사용 방법:
     from amv_train import set_backend
-    set_backend('vulkan')           # Vulkan 가속 활성화 (불가 시 자동 폴백)
+    set_backend('vulkan')           # Vulkan 가속 활성화 (불가 시 ValueError)
 
 의존성:
-    - ameva-runtime >= 1.0.0  (pip install amv-train[vulkan])
+    - amv-runtime >= 1.0.0  (pip install amv-train[vulkan])
     - numpy >= 1.20.0
 """
 from __future__ import annotations
@@ -42,7 +41,7 @@ except ImportError:
     _NUMPY_AVAILABLE = False
     np = None  # type: ignore
 
-# ameva-runtime — optional 의존성. 없으면 CPU NumPy 폴백.
+# amv-runtime — optional 의존성. 없으면 CPU NumPy 폴백.
 try:
     from ameva_runtime.vulkan.doctor import Doctor, DiagnosticReport
     _AMEVA_AVAILABLE = True
@@ -55,7 +54,7 @@ except ImportError:
 class VulkanBackend(BaseBackend):
     """Vulkan GPU 가속 Compute Backend.
 
-    matmul() 은 ameva-runtime 의 Vulkan GEMM 컨텍스트로 처리하고,
+    matmul() 은 amv-runtime 의 Vulkan GEMM 컨텍스트로 처리하고,
     나머지 연산은 NumPyBackend 에 완전히 위임합니다.
 
     Vulkan 불가 환경에서는 자동으로 NumPy 전용 모드로 투명하게 동작합니다.
@@ -75,16 +74,14 @@ class VulkanBackend(BaseBackend):
         # Vulkan 런타임 초기화
         self._report: Optional[DiagnosticReport] = None
         self._vulkan_active = False
+        self.inactive_reason = ""
         self._init_vulkan()
 
     def _init_vulkan(self) -> None:
         """ameva Doctor 를 실행하여 Vulkan 가속 가능 여부를 계측합니다."""
         if not _AMEVA_AVAILABLE:
-            logger.warning(
-                "[amv-train:VulkanBackend] ameva-runtime 이 설치되지 않았습니다. "
-                "NumPy 위임 모드로 실행합니다. "
-                "Vulkan 가속을 활성화하려면: pip install amv-train[vulkan]"
-            )
+            self.inactive_reason = "amv-runtime is not installed"
+            logger.debug("[amv-train:VulkanBackend] %s", self.inactive_reason)
             return
 
         try:
@@ -101,15 +98,15 @@ class VulkanBackend(BaseBackend):
                 )
             else:
                 self._vulkan_active = False
-                logger.info(
-                    "[amv-train:VulkanBackend] Vulkan 가속 미지원 환경 (ICD or C HAL 부재) — NumPy 위임 모드로 동작합니다."
+                self.inactive_reason = (
+                    "amv-runtime is installed, but "
+                    + ("libameva_vulkan.so could not be loaded" if is_ok else "it found no usable Vulkan GPU")
                 )
+                logger.info("[amv-train:VulkanBackend] %s", self.inactive_reason)
         except Exception as e:
             self._vulkan_active = False
-            logger.warning(
-                "[amv-train:VulkanBackend] Vulkan 초기화 중 예외 발생: %s. "
-                "NumPy 위임 모드로 실행합니다.", e
-            )
+            self.inactive_reason = f"Vulkan initialisation failed: {type(e).__name__}: {e}"
+            logger.warning("[amv-train:VulkanBackend] %s", self.inactive_reason)
 
     @property
     def name(self) -> str:

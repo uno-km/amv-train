@@ -237,7 +237,7 @@ To neutralize these constraints:
 > **Prerequisite: Official AMEVA Cluster Runtime (`ameva-cluster`) Required**  
 > Multi-device distributed memory pooling and cross-device tensor pipeline execution require the official **`ameva-cluster`** control plane. Single-device training (CPU, Vulkan, OpenCL) runs entirely standalone, but distributed cluster pooling features will raise `ClusterLicenseRequiredError` (E403) unless `ameva-cluster` is installed.  
 > ```bash
-> pip install ameva-cluster amv-train
+> pip install amv-cluster amv-train
 > # or via npm:
 > npm install -g @ameva/cluster amv-train
 > ```
@@ -271,7 +271,7 @@ When training deep learning models that exceed physical mobile device memory (e.
 Ensure all participating smartphones are connected to the same local Wi-Fi network, router, or tethered hotspot. Verify TCP port `50052` is accessible between nodes:
 ```bash
 pkg update && pkg install -y python clang netcat-openbsd
-pip install --upgrade ameva-cluster amv-train
+pip install --upgrade amv-cluster amv-train
 ```
 
 #### Step 2: Launching Cluster Workers on Contributor Nodes

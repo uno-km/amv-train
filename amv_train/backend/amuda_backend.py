@@ -20,11 +20,12 @@ import numpy as np
 _amuda_ctx = None
 _amuda_ops = None
 _amuda_available = None
+_amuda_error = ""
 
 
 def _ensure_amuda():
     """Lazily initialize AMUDA GPU context and ops module."""
-    global _amuda_ctx, _amuda_ops, _amuda_available
+    global _amuda_ctx, _amuda_ops, _amuda_available, _amuda_error
     if _amuda_available is not None:
         return _amuda_available
 
@@ -38,6 +39,7 @@ def _ensure_amuda():
         import logging
         logging.getLogger("amv_train.backend.amuda").debug("GPU init failed: %s. Falling back to NumPy.", e)
         _amuda_available = False
+        _amuda_error = f"{type(e).__name__}: {e}"
         return False
 
 
@@ -84,8 +86,9 @@ class AmudaBackend(BaseBackend):
     def __init__(self):
         if not _ensure_amuda():
             raise RuntimeError(
-                "AMUDA GPU backend unavailable. "
-                "Ensure ameva-compute is installed and Vulkan drivers are accessible."
+                f"AMUDA GPU backend unavailable ({_amuda_error}). It needs the Python module "
+                "'ameva_compute' (not on PyPI; source: https://github.com/uno-km/ameva-compute) "
+                "and a working Vulkan driver."
             )
         self._gpu_matmul_count = 0
         self._cpu_fallback_count = 0

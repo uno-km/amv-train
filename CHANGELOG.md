@@ -1,3 +1,15 @@
+# v3.0.4 (2026-12-29) — Exact version strings and current package names
+
+### Fixed
+- `set_backend("auto")` and the default no longer choose `vulkan(cpu_fallback)`, which was NumPy under a GPU name. `vulkan` is listed only when the GPU is usable.
+- `set_backend("vulkan")` without a usable GPU now stops with a `ValueError` that names the cause and the package to install; before, it silently ran on the CPU.
+- The AMUDA message says that `ameva_compute` is not on PyPI and where its source is.
+- A cluster worker answers `PROBE` without `psutil` (it reads `/proc/meminfo`); before, the worker returned an error. It no longer reports an assumed 8192 MB when the memory cannot be read.
+- Importing the package without `amv-runtime` no longer logs warnings.
+- Installation hints name the packages that exist today: `amv-runtime`, `amv-cluster`, `amv-component-sdk`, `amv-device-sdk`.
+
+---
+
 # v3.0.0 (2026-11-04) — Python import name follows the amv-train package name
 
 ### Changed

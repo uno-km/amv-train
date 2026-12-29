@@ -868,7 +868,7 @@ def main():
         dispatch_protocol(args, TrainControl())
     elif args.command in ("component", "model", "instance"):
         import sys
-        print("[ERROR] ameva-component-sdk not installed.", file=sys.stderr)
+        print("[ERROR] amv-component-sdk not installed.", file=sys.stderr)
         sys.exit(1)
     else:
         args.func(args)

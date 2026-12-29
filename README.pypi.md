@@ -12,7 +12,7 @@
 pip install amv-train
 
 # For multi-device distributed 44GB Virtual RAM Pooling (Required):
-pip install ameva-cluster
+pip install amv-cluster
 ```
 
 ## Python Quickstart

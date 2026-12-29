@@ -54,6 +54,29 @@ def _recv_msg(sock: socket.socket, timeout: float = 10.0) -> Dict[str, Any]:
     return json.loads(body)
 
 
+def _host_memory_mb(meminfo: str = "/proc/meminfo") -> Tuple[int, int]:
+    """Total and available memory of this host in MB, measured; never an assumed value.
+
+    psutil is optional (it has to be compiled on Termux); Android and Linux provide the same
+    numbers in /proc/meminfo.
+    """
+    try:
+        import psutil
+        vm = psutil.virtual_memory()
+        return int(vm.total / (1024 * 1024)), int(vm.available / (1024 * 1024))
+    except ImportError:
+        pass
+    try:
+        with open(meminfo, encoding="ascii") as fh:
+            fields = {k: int(v.split()[0]) for k, _, v in (ln.partition(":") for ln in fh) if v.split()}
+        return fields["MemTotal"] // 1024, fields["MemAvailable"] // 1024
+    except (OSError, KeyError, ValueError) as exc:
+        raise RuntimeError(
+            f"The memory of this host could not be read ({type(exc).__name__}: {exc}). "
+            "Install psutil: pip install psutil"
+        ) from exc
+
+
 class ClusterWorkerServer:
     """
     Symmetric On-Device RPC Worker Server.
@@ -134,14 +157,7 @@ class ClusterWorkerServer:
 
                 if cmd == "PING" or cmd == "PROBE":
                     # Report memory and device status
-                    import psutil
-                    try:
-                        vm = psutil.virtual_memory()
-                        total_ram = int(vm.total / (1024 * 1024))
-                        avail_ram = int(vm.available / (1024 * 1024))
-                    except Exception:
-                        total_ram = 8192
-                        avail_ram = 4096
+                    total_ram, avail_ram = _host_memory_mb()
 
                     resp = {
                         "status": "ok",

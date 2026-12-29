@@ -6,12 +6,12 @@ amv_train.backend
 Pluggable, thread-safe backend switcher and manager using contextvars.
 
 Backend 우선순위 (set_backend('auto')):
-  vulkan > numpy > python
+  amuda > vulkan > numpy > python (실제로 사용할 수 있는 것만 대상)
 
 사용 방법:
     from amv_train import set_backend
     set_backend('auto')    # Vulkan 자동 선택 (없으면 numpy)
-    set_backend('vulkan')  # Vulkan 강제 (ameva-runtime 필요)
+    set_backend('vulkan')  # Vulkan 강제 (amv-runtime 필요)
     set_backend('numpy')   # NumPy NEON
     set_backend('python')  # 순수 Python
 """
@@ -25,6 +25,28 @@ _BACKENDS: Dict[str, BaseBackend] = {
     "python": PythonBackend()
 }
 
+# Why a known backend is not in _BACKENDS; shown when it is requested by name.
+_UNAVAILABLE: Dict[str, str] = {}
+
+_INSTALL_HINTS: Dict[str, str] = {
+    "vulkan": "pip install amv-runtime  또는  pip install amv-train[vulkan]",
+    "amuda": (
+        "the Python module 'ameva_compute' is not on PyPI; build it from "
+        "https://github.com/uno-km/ameva-compute, or use set_backend('vulkan') "
+        "(pip install amv-runtime) or set_backend('numpy')"
+    ),
+}
+
+
+def _unavailable_message(name: str, suffix: str = "") -> str:
+    key = name.lower().strip()
+    msg = f"Backend '{name}' is not available. Available: {available_backends()}{suffix}"
+    if key in _UNAVAILABLE:
+        msg += f"\n[Cause] {_UNAVAILABLE[key]}"
+    if key in _INSTALL_HINTS:
+        msg += f"\n[Action] {_INSTALL_HINTS[key]}"
+    return msg
+
 try:
     from .numpy_backend import NumPyBackend, NUMPY_AVAILABLE
     if NUMPY_AVAILABLE:
@@ -33,17 +55,25 @@ except ImportError as _np_err:
     import logging
     logging.getLogger(__name__).debug("numpy backend unavailable (%s), using pure-python", _np_err)
 
-# [신규] VulkanBackend — ameva-runtime 설치 시 자동 활성화
-# pip install amv-train[vulkan]  또는  pip install ameva-runtime
+# [신규] VulkanBackend — amv-runtime 설치 시 자동 활성화
+# pip install amv-train[vulkan]  또는  pip install amv-runtime
 try:
     from .vulkan_backend import VulkanBackend
-    _BACKENDS["vulkan"] = VulkanBackend()
+    _vulkan = VulkanBackend()
+    if _vulkan.is_vulkan_active:
+        _BACKENDS["vulkan"] = _vulkan
+    else:
+        # Without a usable GPU this object only forwards to NumPy. Listing it as "vulkan"
+        # would report GPU work that runs on the CPU.
+        _UNAVAILABLE["vulkan"] = _vulkan.inactive_reason
 except ImportError as _vk_imp_err:
     import logging
     logging.getLogger(__name__).debug("vulkan backend not installed: %s", _vk_imp_err)
+    _UNAVAILABLE["vulkan"] = str(_vk_imp_err)
 except (RuntimeError, OSError) as _vk_init_err:
     import logging
     logging.getLogger(__name__).warning("vulkan backend initialization failed (%s); falling back to CPU", _vk_init_err)
+    _UNAVAILABLE["vulkan"] = str(_vk_init_err)
 
 # [신규] AmudaBackend — ameva-compute (AMUDA) 설치 시 자동 활성화
 try:
@@ -52,9 +82,11 @@ try:
 except ImportError as _amuda_imp_err:
     import logging
     logging.getLogger(__name__).debug("amuda backend not installed: %s", _amuda_imp_err)
+    _UNAVAILABLE["amuda"] = str(_amuda_imp_err)
 except (RuntimeError, OSError) as _amuda_init_err:
     import logging
-    logging.getLogger(__name__).warning("amuda GPU backend init failed (%s); falling back", _amuda_init_err)
+    logging.getLogger(__name__).debug("amuda backend not used: %s", _amuda_init_err)
+    _UNAVAILABLE["amuda"] = str(_amuda_init_err)
 
 # Default: amuda > vulkan > numpy > python
 def _select_default() -> str:
@@ -78,10 +110,7 @@ def get_backend(name: Optional[str] = None) -> BaseBackend:
     if name is not None:
         name_clean = name.lower().strip()
         if name_clean not in _BACKENDS:
-            _msg = f"Backend '{name}' is not available. Available: {available_backends()}"
-            if name_clean == "vulkan":
-                _msg += "\n[Action] pip install ameva-runtime  또는  pip install amv-train[vulkan]"
-            raise ValueError(_msg)
+            raise ValueError(_unavailable_message(name))
         return _BACKENDS[name_clean]
     current = _ACTIVE_BACKEND_VAR.get()
     return _BACKENDS[current]
@@ -90,13 +119,13 @@ def set_backend(name: str = "auto") -> BaseBackend:
     """Switch the active compute backend for the current context.
 
     Args:
-        name: 'auto' (vulkan > numpy > python), 'vulkan', 'numpy', 'python'.
+        name: 'auto' (first usable of amuda > vulkan > numpy > python), or one of those names.
 
     Returns:
         Selected backend instance.
 
     Raises:
-        ValueError: If requested backend is unavailable (includes install instruction for 'vulkan').
+        ValueError: If requested backend is unavailable (with the cause and what to install).
     """
     name_clean = name.lower().strip()
     if name_clean == "auto":
@@ -104,10 +133,7 @@ def set_backend(name: str = "auto") -> BaseBackend:
         _ACTIVE_BACKEND_VAR.set(target)
         return _BACKENDS[target]
     if name_clean not in _BACKENDS:
-        _msg = f"Backend '{name}' is not available. Available: {available_backends()} or 'auto'"
-        if name_clean == "vulkan":
-            _msg += "\n[Action] pip install ameva-runtime  또는  pip install amv-train[vulkan]"
-        raise ValueError(_msg)
+        raise ValueError(_unavailable_message(name, " or 'auto'"))
     _ACTIVE_BACKEND_VAR.set(name_clean)
     return _BACKENDS[name_clean]
 

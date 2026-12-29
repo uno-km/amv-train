@@ -56,11 +56,9 @@ class NumPyBackend(BaseBackend):
 
     def to_flat_list(self, data: Any) -> List[Any]:
         if isinstance(data, np.ndarray):
-            if data.dtype == np.int64:
-                return [int(x) for x in data.flatten()]
-            elif data.dtype == np.bool_:
-                return [bool(x) for x in data.flatten()]
-            return [float(x) for x in data.flatten()]
+            if data.dtype not in (np.int64, np.bool_):
+                data = data.astype(np.float64)  # every other type as float
+            return data.ravel().tolist()
         return [data]
 
     def to_nested_list(self, data: Any) -> Any:

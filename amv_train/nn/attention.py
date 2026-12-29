@@ -72,31 +72,16 @@ class MultiHeadAttention(Module):
 
     def _get_causal_mask(self, S_q: int, S_k: int, backend) -> Tensor:
         """
-        Retrieves or allocates cached causal attention mask (S_q, S_k).
+        Causal attention mask (S_q, S_k); the square one of the last length is kept.
         Universal trapezoid rule: query i can attend to key j if j <= i + (S_k - S_q).
         """
         offset = S_k - S_q
         if S_q == S_k:
-            if self._cached_causal_mask is None or self._cached_causal_mask.shape[0] < S_q:
-                alloc_len = max(S_q, self.max_seq_len)
-                mask_data = [
-                    [0.0 if j <= i else -float('inf') for j in range(alloc_len)]
-                    for i in range(alloc_len)
-                ]
+            if self._cached_causal_mask is None or self._cached_causal_mask.shape != (S_q, S_q):
+                mask_data = [[0.0] * (i + 1) + [-float('inf')] * (S_q - i - 1) for i in range(S_q)]
                 m_data = backend.from_data(mask_data, dtype="float32")
                 self._cached_causal_mask = Tensor(m_data, dtype="float32", requires_grad=False, backend=backend)
-
-            if self._cached_causal_mask.shape == (S_q, S_q):
-                return self._cached_causal_mask
-
-            flat_cached = backend.to_flat_list(self._cached_causal_mask._data)
-            cached_dim = self._cached_causal_mask.shape[0]
-            sub_flat = []
-            for i in range(S_q):
-                start = i * cached_dim
-                sub_flat.extend(flat_cached[start:start + S_q])
-            sub_data = backend.from_data(backend.reshape(sub_flat, (S_q, S_q)), dtype="float32")
-            return Tensor(sub_data, dtype="float32", requires_grad=False, backend=backend)
+            return self._cached_causal_mask
 
         # Trapezoidal causal mask for arbitrary (S_q, S_k)
         mask_data = [

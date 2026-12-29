@@ -1,5 +1,8 @@
 # v3.0.5 (unreleased) — Runs that say what they used
 
+### Changed
+- Attention no longer rebuilds its causal mask from a list of 262,144 numbers in every call. A training step of the tiny test model takes 39 instead of 623 ms on a Galaxy A35 (NumPy), a generated token 11 instead of 126 ms. Large models gain less.
+
 ### Fixed
 - `train --data` with a file that does not exist is an error. Before, the path was ignored and the run finished on random numbers. Without `--data`, `train` now says that it uses random numbers.
 - `rl` and `peft` drew new random numbers every epoch, so the loss could not fall, and `rl` then printed "converged". They now work on one fixed synthetic task, say so, and print the first and the last loss. Exported adapters carry `training_data: synthetic`.

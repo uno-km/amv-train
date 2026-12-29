@@ -338,6 +338,8 @@ def cmd_cluster_worker(args):
     print(f"  🌐 AMEVA-Cluster RPC Worker Active on {host}:{port}")
     print(f"  • Safe Guard-Band  : {guard_band} MB")
     print(f"  • Compute Backend  : {get_backend().name.upper()}")
+    if host not in ("127.0.0.1", "::1", "localhost"):
+        print("  • Access           : no password; everyone who reaches this address can use the worker")
     print("  • Status           : Waiting for training shards (Ctrl+C to stop)")
     print("=" * 65)
     try:

@@ -1,6 +1,7 @@
 # v3.0.5 (unreleased) — Runs that say what they used
 
 ### Changed
+- `cluster-worker` says that it has no password when other devices can reach it.
 - Attention no longer rebuilds its causal mask from a list of 262,144 numbers in every call. A training step of the tiny test model takes 39 instead of 623 ms on a Galaxy A35 (NumPy), a generated token 11 instead of 126 ms. Large models gain less.
 
 ### Fixed

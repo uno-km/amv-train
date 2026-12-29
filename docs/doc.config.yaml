@@ -2,7 +2,7 @@
 name: "AMV-Train"
 package_name_pypi: "amv-train"
 package_name_npm: "amv-train"
-version: "v3.0.4"
+version: "v3.0.5"
 release_name: "Dual-Engine Python & Node.js/TypeScript Support"
 license: "Apache-2.0"
 platform: "Android ARM64 / Termux Bionic"

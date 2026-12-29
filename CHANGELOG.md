@@ -1,3 +1,15 @@
+# v3.0.5 (unreleased) — Runs that say what they used
+
+### Fixed
+- `train --data` with a file that does not exist is an error. Before, the path was ignored and the run finished on random numbers. Without `--data`, `train` now says that it uses random numbers.
+- `rl` and `peft` drew new random numbers every epoch, so the loss could not fall, and `rl` then printed "converged". They now work on one fixed synthetic task, say so, and print the first and the last loss. Exported adapters carry `training_data: synthetic`.
+- `demo` and `score` from an installed wheel ended with exit code 0 although nothing ran. They now fail with the reason and pass on the exit code of the script.
+- `--backend` with an unusable backend prints one message with the cause in every command, not a traceback.
+- `--stream-layers`, `--chunk-layers` and `--virtual-ram-pool` print a warning: they do not change the computation.
+- The component protocol no longer reports a training worker as started when none was.
+
+---
+
 # v3.0.4 (2026-12-29) — Exact version strings and current package names
 
 ### Fixed

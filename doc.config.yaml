@@ -2,7 +2,7 @@ name: AMV-Train
 lib_slug: train
 package_name_pypi: amv-train
 package_name_npm: amv-train
-version: "v3.0.4"
+version: "v3.0.5"
 release_name: Vulkan Backend Line-Break Syntax Patch & DAG Autograd Hardening
 license: Apache-2.0
 platform: Android ARM64 / Linux / Termux

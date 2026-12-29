@@ -12,12 +12,11 @@ activate_model → OPERATION_NOT_SUPPORTED (훈련은 인스턴스로 제어)
 from __future__ import annotations
 
 import os
-import time
 from pathlib import Path
 
 from ameva_component import (
     ActivationLock, ComponentInfo, ComponentStateFile,
-    ControlMode, InstanceRegistry, InstanceState, InstanceStatus,
+    InstanceRegistry, InstanceState,
     ModelRegistry, ModelState, ModelNotFound,
     OperationNotSupported, now_timestamps, log_stderr, PROTOCOL_COMPONENT,
 )
@@ -223,25 +222,10 @@ class TrainControl(ComponentControl):
         }
 
     async def start_instance(self, request: dict) -> dict:
-        """Training Worker 시작."""
-        config = request.get("config", {})
-        model_id = request.get("base_model_id", "unknown")
-        instance_id = request.get("instance_id") or f"train-worker-{int(time.time())}"
-        inst = InstanceStatus(
-            instance_id=instance_id, component_id=self.COMPONENT_ID,
-            model_id=model_id, state=InstanceState.CREATED,
-            active_jobs=0, queue_depth=0, max_concurrency=1,
-            backend=request.get("backend", "python"),
-            started_at=time.time(), last_heartbeat=time.time(),
-            last_error=None, control_mode=ControlMode.SUBPROCESS,
-        )
-        self._inst_reg.register(inst)
-        self._inst_reg.update_state(instance_id, InstanceState.BUSY)
-        self._write_state()
-        # Phase 4: Heartbeat 시작 (Training Worker 시작 트리거)
-        self._heartbeat.start()
-        return {"instance_id": instance_id, "state": InstanceState.BUSY.value,
-                "note": "Training Worker started"}
+        """There is no resident worker, so none can be reported as started."""
+        error = OperationNotSupported(operation="start_instance", component_id=self.COMPONENT_ID)
+        error.details["reason"] = "No training runs in the background; start one with the command: amv-train train."
+        raise error
 
     async def drain_instance(self, instance_id: str) -> dict:
         """Checkpoint 저장 후 새 작업 접수 중단."""

@@ -12,7 +12,7 @@
 
 If you discover a security vulnerability, buffer overflow, or memory safety defect within `amv-train`, please report it privately:
 
-1. **Email**: `zhfldk014745@naver.com`
+1. **Email**: `amv.foundation.kr@gmail.com`
 2. **Security Advisories**: Open a private draft advisory via GitHub Security Advisories.
 
 Please do not report security vulnerabilities through public GitHub issues. All security reports will receive a response within 48 hours.

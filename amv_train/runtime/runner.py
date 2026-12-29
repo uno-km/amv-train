@@ -29,6 +29,7 @@ except (AttributeError, OSError) as _stream_err:
 
 import amv_train as tt
 from amv_train import Tensor, randn, set_backend, available_backends
+from amv_train.backend import _unavailable_message
 import amv_train.nn as nn
 import amv_train.optim as optim
 import amv_train.checkpoint as checkpoint
@@ -70,7 +71,10 @@ def load_dataset_and_metadata(data_path: Optional[str], cfg: Dict[str, Any]) -> 
     vocab_size = cfg.get("vocabSize", 256)
     m_type = cfg.get("modelType", "mlp")
 
-    if data_path and os.path.exists(data_path):
+    if data_path is not None and not os.path.isfile(data_path):
+        raise FileNotFoundError(f"Dataset file not found: '{data_path}'. Nothing was trained.")
+
+    if data_path is not None:
         ext = os.path.splitext(data_path)[1].lower()
         if ext == ".safetensors":
             file_size = os.path.getsize(data_path)
@@ -113,7 +117,8 @@ def load_dataset_and_metadata(data_path: Optional[str], cfg: Dict[str, Any]) -> 
                         continue
                     records.append(json.loads(line))
                     if len(records) >= MAX_JSONL_RECORDS:
-                        break  # Enforce cap; remainder is silently truncated with log
+                        print(f"[WARN] Only the first {MAX_JSONL_RECORDS} records of '{data_path}' are used.", file=sys.stderr, flush=True)
+                        break
 
             if not records:
                 raise ValueError(f"JSONL dataset at '{data_path}' contains no parseable records.")
@@ -205,7 +210,9 @@ def load_dataset_and_metadata(data_path: Optional[str], cfg: Dict[str, Any]) -> 
                 "Supported formats: .safetensors, .jsonl, .json, .txt, .bin, .mmap"
             )
 
-    # Synthetic Benchmark Data — only reached when data_path is explicitly None/omitted
+    # Only reached without a data path
+    print("[INFO] No dataset given: this run uses random numbers. It exercises the training loop; the result is not a useful model.",
+          file=sys.stderr, flush=True)
     total_synthetic_samples = batch_size * 4
     if m_type in ("transformer", "transformer-lm", "rope"):
         v_slice = cfg.get("vocab_slice") or cfg.get("vocabSlice")
@@ -244,6 +251,11 @@ def run_session(cfg: Dict[str, Any]) -> None:
     stream_layers = cfg.get("stream_layers") or cfg.get("streamLayers")
     if stream_layers is not None:
         stream_layers = int(stream_layers)
+
+    for option, value in (("--stream-layers", stream_layers), ("--chunk-layers", chunk_layers),
+                          ("--virtual-ram-pool", cfg.get("virtual_ram_pool"))):
+        if value:
+            print(f"[WARN] {option} is accepted but does not change how this version computes.", file=sys.stderr, flush=True)
 
     gpu_slicing_meta: Dict[str, Any] = {}
     if vocab_slice or chunk_layers or stream_layers:
@@ -299,7 +311,8 @@ def run_session(cfg: Dict[str, Any]) -> None:
         if not matched:
             raise RuntimeError(
                 f"Requested backend '{backend_req}' is not available on this system. "
-                f"Available backends: {available_backends()}. Fail-Closed enforced."
+                f"Available backends: {available_backends()}. Fail-Closed enforced.\n"
+                + _unavailable_message(backend_req)
             )
 
     # 2. Load Dataset & Resolve Authoritative Dimensions

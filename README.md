@@ -113,7 +113,7 @@ What these do today, so that the results are not mistaken for more:
 
 - They train small, randomly initialised models that are part of this package. No Stable Diffusion, Whisper, TTS, vision-language or BitNet model is loaded, and the written adapters do not correspond to any of those models.
 - `diffusion-train` uses downscaled pixels as latents (no VAE). `vision-train`, `stt-train` and `tts-train` derive image and audio features from a hash of the first 4096 bytes of each file, not from its content.
-- `peft` and `rl` run on random data.
+- `peft` and `rl` run on one fixed synthetic task made of random numbers. They print the first and the last loss; an exported adapter carries `training_data: synthetic`.
 - Adapters are SafeTensors files with a `_config.json` next to them. They are not GGUF files.
 
 Dataset lines: vision `{"image": "a.png", "question": "...", "answer": "..."}`, speech and voice `{"audio": "a.wav", "text": "..."}`. A directory of files (with `.txt` next to them) also works.
@@ -158,7 +158,8 @@ amv-train cluster-probe --rpc 192.168.0.11:50052,192.168.0.12:50052
 
 `amv-train --version` prints the version. Notes:
 
-- `--stream-layers`, `--chunk-layers` and `--virtual-ram-pool` are accepted but do not change how the computation runs. `--vocab-slice N` limits the transformer output to the first N token ids.
+- `--stream-layers`, `--chunk-layers` and `--virtual-ram-pool` are accepted but do not change how the computation runs; `train` prints a warning when they are given. `--vocab-slice N` limits the transformer output to the first N token ids.
+- `train` without `--data` uses random numbers and says so. A dataset path that does not exist is an error (up to 3.0.4 it was ignored and random numbers were used).
 - `demo` and `score` need a source checkout (the example and test files are not in the wheel).
 
 ---

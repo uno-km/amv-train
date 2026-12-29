@@ -243,23 +243,25 @@ def cmd_check(args):
     print("=" * 65)
 
 
-def cmd_score(args):
-    """Runs the 0-Point Baseline Granular Audit Scoring System."""
-    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    script_path = os.path.join(root_dir, "scripts", "run_audit_scoring.py")
-    if not os.path.exists(script_path):
-        pytest_cmd = [sys.executable, "-m", "pytest", "tests/test_audit_scorecard.py", "-s", "-v"]
-        subprocess.run(pytest_cmd, check=False)
-        return
+def _run_checkout_script(*parts):
+    """Runs a script of the source checkout and ends with its exit code. The wheel does not contain these files."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), *parts)
+    if not os.path.isfile(path):
+        print(f"[ERROR] {'/'.join(parts)} is not part of the installed package. This command needs a source checkout: "
+              "https://github.com/uno-km/amv-train", file=sys.stderr)
+        sys.exit(1)
+    code = subprocess.run([sys.executable, path], check=False).returncode
+    if code:
+        sys.exit(code)
 
-    subprocess.run([sys.executable, script_path], check=False)
+
+def cmd_score(args):
+    """Runs the audit script of the source checkout."""
+    _run_checkout_script("scripts", "run_audit_scoring.py")
 
 
 def cmd_demo(args):
     """Executes one of the 8 canonical example demos."""
-    root_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    examples_dir = os.path.join(root_dir, "examples")
-    
     demo_map = {
         "1": "01_tensor_basics.py",
         "2": "02_nn_forward_backward.py",
@@ -284,9 +286,7 @@ def cmd_demo(args):
         print("   8: DocFold Sequence Mapping Trainer")
         sys.exit(1)
 
-    target_script = os.path.join(examples_dir, demo_map[choice])
-    print(f"🚀 Running Demo [{choice}]: {demo_map[choice]} ...\n")
-    subprocess.run([sys.executable, target_script], check=False)
+    _run_checkout_script("examples", demo_map[choice])
 
 
 def cmd_train(args):
@@ -544,20 +544,26 @@ def cmd_peft(args):
     optimizer = AdamW(model.adapter_parameters(), lr=lr)
     loss_fn = MSELoss()
 
-    for epoch in range(1, epochs + 1):
-        x = randn((batch_size, dim), backend=b)
-        target = randn((batch_size, dim), backend=b)
+    # One fixed synthetic task: reproduce the base layer plus a small change of the adapter's own rank.
+    print("  • Data             : synthetic (random numbers, no dataset and no pretrained model)")
+    x = randn((batch_size, dim), backend=b)
+    change = (x @ randn((dim, rank), backend=b)) @ randn((rank, dim), backend=b)
+    target = (base_layer(x) + change * (1.0 / dim)).detach()
 
+    losses = []
+    for epoch in range(1, epochs + 1):
         optimizer.zero_grad()
         out = model(x)
         loss = loss_fn(out, target)
         loss.backward()
         optimizer.step()
-
-        print(f"  [Epoch {epoch}/{epochs}] Step Loss: {loss.item():.6f}")
+        losses.append(loss.item())
+        print(f"  [Epoch {epoch}/{epochs}] Step Loss: {losses[-1]:.6f}")
 
     print("=" * 65)
-    print("  ✅ PEFT Training session completed successfully.")
+    if losses:
+        print(f"  Finished: loss {losses[0]:.6f} -> {losses[-1]:.6f} on synthetic data.")
+    print("  The adapter shows the file format. It does not fit any real model.")
 
     if output_path:
         saved = export_target_adapter(
@@ -565,7 +571,7 @@ def cmd_peft(args):
             target=target_eco,
             output_path=output_path,
             base_model_name=f"on-device-{target_eco}-base",
-            custom_metadata={"peft_type": peft_type, "rank": str(rank), "alpha": str(alpha)}
+            custom_metadata={"training_data": "synthetic", "peft_type": peft_type, "rank": str(rank), "alpha": str(alpha)}
         )
         print(f"  💾 Exported target adapter: {saved}")
         print("=" * 65)
@@ -597,65 +603,64 @@ def cmd_rl(args):
     print(f"  • Compute Backend  : {b.name.upper()}")
     print(f"  • Group Size       : G={group_size}")
     print(f"  • Hyperparameters  : Epochs={epochs}, LR={lr}, Beta={beta}, Epsilon={epsilon}")
+    print("  • Data             : synthetic (random feature vectors, no language model and no texts of yours)")
     print("=" * 65)
 
     dim = 16
     policy_head = Linear(dim, 1, bias=False, backend=b)
     optimizer = AdamW(policy_head.parameters(), lr=lr)
+    losses = []
 
+    # The batch and the reference policy stay fixed, so that the loss can show whether the policy learns.
     if method == "grpo":
         loss_fn = GRPOLoss(epsilon=epsilon, beta=beta, group_size=group_size)
+        inputs = randn((group_size, dim), backend=b)
+        old_logps = policy_head(inputs).flatten().detach()
+        candidate_texts = [
+            f"<think>Step {i} analysis</think><answer>{i * 42}</answer>" if i % 2 == 0
+            else f"Raw text output without tags {i}"
+            for i in range(group_size)
+        ]
+        rewards = [xml_format_reward(txt) + accuracy_reward(txt, "0") for txt in candidate_texts]
         for ep in range(1, epochs + 1):
             optimizer.zero_grad()
-            inputs = randn((group_size, dim), backend=b)
-            logps = policy_head(inputs).flatten()
-            old_logps = logps.detach()
-
-            candidate_texts = [
-                f"<think>Step {i} analysis</think><answer>{i * 42}</answer>" if i % 2 == 0
-                else f"Raw text output without tags {i}"
-                for i in range(group_size)
-            ]
-            rewards = [xml_format_reward(txt) + accuracy_reward(txt, "0") for txt in candidate_texts]
-
-            loss, metrics = loss_fn(logps, old_logps, rewards)
+            loss, metrics = loss_fn(policy_head(inputs).flatten(), old_logps, rewards)
             loss.backward()
             optimizer.step()
+            losses.append(metrics["total_loss"])
             print(f"  [Epoch {ep}/{epochs}] GRPO Loss: {metrics['total_loss']:.6f} | Mean Adv: {metrics['mean_advantage']:.4f}")
 
     elif method == "dpo":
         loss_fn = DPOLoss(beta=beta)
         batch = 4
+        chosen = randn((batch, dim), backend=b)
+        rejected = randn((batch, dim), backend=b)
+        ref_w = policy_head(chosen).flatten().detach()
+        ref_l = policy_head(rejected).flatten().detach()
         for ep in range(1, epochs + 1):
             optimizer.zero_grad()
-            inp_w = randn((batch, dim), backend=b)
-            inp_l = randn((batch, dim), backend=b)
-            pi_w = policy_head(inp_w).flatten()
-            pi_l = policy_head(inp_l).flatten()
-            ref_w = pi_w.detach()
-            ref_l = (pi_l - 0.5).detach()
-
-            loss, metrics = loss_fn(pi_w, pi_l, ref_w, ref_l)
+            loss, metrics = loss_fn(policy_head(chosen).flatten(), policy_head(rejected).flatten(), ref_w, ref_l)
             loss.backward()
             optimizer.step()
+            losses.append(metrics["loss"])
             print(f"  [Epoch {ep}/{epochs}] DPO Loss: {metrics['loss']:.6f} | Reward Margin: {metrics['reward_margin']:.4f}")
 
     elif method == "ppo":
         loss_fn = PPOLoss(clip_eps=epsilon)
-        batch = group_size
+        inp = randn((group_size, dim), backend=b)
+        old_logps = policy_head(inp).flatten().detach()
+        advs = Tensor([[1.0, -1.0, 0.5, -0.5][i % 4] for i in range(group_size)], backend=b)
         for ep in range(1, epochs + 1):
             optimizer.zero_grad()
-            inp = randn((batch, dim), backend=b)
-            logps = policy_head(inp).flatten()
-            old_logps = logps.detach()
-            advs = Tensor([1.0, -1.0, 0.5, -0.5][:batch], backend=b)
-            loss, metrics = loss_fn(logps, old_logps, advs)
+            loss, metrics = loss_fn(policy_head(inp).flatten(), old_logps, advs)
             loss.backward()
             optimizer.step()
+            losses.append(metrics["total_loss"])
             print(f"  [Epoch {ep}/{epochs}] PPO Loss: {metrics['total_loss']:.6f}")
 
     print("=" * 65)
-    print(f"  ✅ {method.upper()} on-device reinforcement learning converged.")
+    if losses:
+        print(f"  Finished: {method.upper()} loss {losses[0]:.6f} -> {losses[-1]:.6f} on synthetic data.")
     print("=" * 65)
 
 
@@ -867,11 +872,16 @@ def main():
         from amv_train.control import TrainControl
         dispatch_protocol(args, TrainControl())
     elif args.command in ("component", "model", "instance"):
-        import sys
         print("[ERROR] amv-component-sdk not installed.", file=sys.stderr)
         sys.exit(1)
     else:
-        args.func(args)
+        try:
+            args.func(args)
+        except (ValueError, OSError, RuntimeError) as exc:
+            if os.environ.get("AMV_TRAIN_TRACEBACK") == "1":
+                raise
+            print(f"[ERROR] {exc}", file=sys.stderr)
+            sys.exit(1)
 
 
 if __name__ == "__main__":

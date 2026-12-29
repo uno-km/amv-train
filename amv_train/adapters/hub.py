@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 import json
 from enum import Enum
-from typing import Dict, Any, Optional, Union, List
+from typing import Dict, Any, Optional, Tuple, Union, List
 from ..nn.module import Module
 from ..nn.lora import adapter_state_dict
 from ..checkpoint.safetensors import save_safetensors

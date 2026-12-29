@@ -2,7 +2,7 @@
 name: "AMV-Train"
 package_name_pypi: "amv-train"
 package_name_npm: "amv-train"
-version: "v1.1.3"
+version: "v3.0.4"
 release_name: "Dual-Engine Python & Node.js/TypeScript Support"
 license: "Apache-2.0"
 platform: "Android ARM64 / Termux Bionic"
@@ -11,8 +11,7 @@ github_repo_url: "https://github.com/uno-km/amv-train"
 tagline_en: "Lightweight On-Device Tensor & DAG Autograd Deep Learning Framework Utilizing Device Resources for Android"
 tagline_ko: "디바이스 리소스를 활용한 안드로이드 Bionic 네이티브 경량 텐서 및 DAG 자동미분 LoRA 파인튜닝 프레임워크"
 
-quick_install_cmd: "pip install amv-train # or npm install amv-train"
-
+quick_install_cmd: "pip install amv-train\n"
 why_challenge_en: "Training or fine-tuning neural networks on mobile devices with standard deep learning toolchains causes Out-Of-Memory (OOM) crashes and excessive disk paging."
 why_challenge_ko: "표준 딥러닝 툴체인으로 모바일에서 모델을 학습하거나 파인튜닝하면 막대한 프레임워크 오버헤드로 인해 메모리 부족(OOM) 오류가 발생합니다."
 
@@ -44,33 +43,5 @@ matrix_table:
     operations: "ARM64 Bionic libc, NEON SIMD, Multi-Core OpenMP"
     status: "Production"
 
-code_example_py: |
-  import amv_train as tt
-
-  # 1. Define model with LoRA layers
-  model = tt.nn.TransformerLoRA(vocab_size=32000, dim=512, lora_rank=8)
-  optimizer = tt.optim.AdamW(model.parameters(), lr=1e-4)
-
-  # 2. Train on-device with zero memory overhead
-  for epoch in range(5):
-      loss = model(inputs, targets)
-      loss.backward()
-      optimizer.step()
-      optimizer.zero_grad()
-      print(f"Epoch {epoch}: Loss = {loss.item():.4f}")
-
-code_example_js: |
-  import { TermuxTrainer, runDoctor } from 'amv-train';
-
-  // 1. Hardware & Training Capacity Diagnostics
-  const report = runDoctor();
-  console.log(`Device: ${report.hardware.tier} | Max LoRA Rank: r=${report.recommendedTrainingConfig.loraRank}`);
-
-  // 2. Asynchronous Training Pipeline & Telemetry
-  const trainer = new TermuxTrainer({ loraRank: 8, lr: 1e-3 });
-  trainer.on('step', (metrics) => {
-    console.log(`[Epoch ${metrics.epoch}/${metrics.totalEpochs}] Loss: ${metrics.loss.toFixed(6)}`);
-  });
-
-  await trainer.fit({ epochs: 5 });
-
+code_example_py: "import amv_train as tt\nfrom amv_train import nn, optim\n\nx = tt.randn((16, 32))\ny = tt.randn((16, 32))\n\nmodel = nn.LoRALinear(in_features=32, out_features=32, rank=4)\noptimizer = optim.AdamW(nn.adapter_parameters(model), lr=0.01)\ncriterion = nn.MSELoss()\n\nfor step in range(5):\n    optimizer.zero_grad()\n    loss = criterion(model(x), y)\n    loss.backward()\n    optimizer.step()\n    print(step, loss.item())\n\ntt.adapters.export_target_adapter(model, target=\"llamacpp\", output_path=\"adapter.safetensors\")\n"
+code_example_js: "const { TermuxTrainer } = require('amv-train');   // `import { TermuxTrainer } from 'amv-train'` also works\n\nasync function main() {\n  const trainer = new TermuxTrainer({ modelType: 'lora', dim: 32, loraRank: 4 });\n  trainer.on('step', (m) => console.log(m.epoch, m.loss));\n  const result = await trainer.fit({ epochs: 3, checkpointPath: 'lora.safetensors' });\n  console.log(result.status, result.checkpoint.path);\n}\n\nmain();\n"

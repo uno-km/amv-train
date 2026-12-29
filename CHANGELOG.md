@@ -7,6 +7,10 @@
 - A cluster worker answers `PROBE` without `psutil` (it reads `/proc/meminfo`); before, the worker returned an error. It no longer reports an assumed 8192 MB when the memory cannot be read.
 - Importing the package without `amv-runtime` no longer logs warnings.
 - Installation hints name the packages that exist today: `amv-runtime`, `amv-cluster`, `amv-component-sdk`, `amv-device-sdk`.
+- `set_backend("vulkan")`: the `[Action]` line now follows the cause (missing amv-runtime, missing `libameva_vulkan.so`, missing NumPy, no usable GPU).
+- `train --resume` no longer fails with "list indices must be integers or slices, not Parameter"; the Node `fit({ resumePath })` and `amv-train train --resume` now pass the checkpoint on instead of ignoring it.
+- Node: `import { TermuxTrainer, trainDiffusion, ... } from 'amv-train'` works.
+- README: every command and example rewritten to what the code does; the pipelines that use small built-in models and placeholder features are described as such.
 
 ---
 

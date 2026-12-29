@@ -32,10 +32,23 @@ _INSTALL_HINTS: Dict[str, str] = {
     "vulkan": "pip install amv-runtime  또는  pip install amv-train[vulkan]",
     "amuda": (
         "the Python module 'ameva_compute' is not on PyPI; build it from "
-        "https://github.com/uno-km/ameva-compute, or use set_backend('vulkan') "
-        "(pip install amv-runtime) or set_backend('numpy')"
+        "https://github.com/uno-km/ameva-compute, or use set_backend('numpy') or 'auto'"
     ),
 }
+
+
+def _vulkan_action(cause: str) -> str:
+    """What to do about an unusable Vulkan backend, chosen by why it is unusable."""
+    if "libameva_vulkan.so" in cause:
+        return (
+            "amv-runtime 2.9.0 does not contain libameva_vulkan.so, 'ameva install' does not provide it, "
+            "and there is no published download; reinstalling does not help. Use set_backend('numpy') or 'auto'"
+        )
+    if "NumPy" in cause:
+        return "pip install numpy  (Termux: pkg install python-numpy)"
+    if "no usable Vulkan GPU" in cause or "initialisation failed" in cause:
+        return "run 'ameva-vulkan doctor' to see why, or use set_backend('numpy') or 'auto'"
+    return _INSTALL_HINTS["vulkan"]
 
 
 def _unavailable_message(name: str, suffix: str = "") -> str:
@@ -44,7 +57,8 @@ def _unavailable_message(name: str, suffix: str = "") -> str:
     if key in _UNAVAILABLE:
         msg += f"\n[Cause] {_UNAVAILABLE[key]}"
     if key in _INSTALL_HINTS:
-        msg += f"\n[Action] {_INSTALL_HINTS[key]}"
+        action = _vulkan_action(_UNAVAILABLE.get(key, "")) if key == "vulkan" else _INSTALL_HINTS[key]
+        msg += f"\n[Action] {action}"
     return msg
 
 try:

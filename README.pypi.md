@@ -4,87 +4,131 @@
 [![Python](https://img.shields.io/pypi/pyversions/amv-train.svg?style=flat-square)](https://pypi.org/project/amv-train/)
 [![License](https://img.shields.io/badge/License-Apache_2.0-004499.svg?style=flat-square)](https://github.com/uno-km/amv-train)
 
-> Unified Multimodal On-Device Deep Learning & LoRA Training Framework for Android Termux with 6-Modality Adapters (LLM, Diffusion, VLM, STT, TTS, BitNet), GPU Slicing, and 44GB Disaggregated Cluster Virtual RAM Pooling.
+> On-device training of small models and LoRA / DoRA adapters in Python (with an optional NumPy backend), with a command line, a Python API and a Node.js wrapper. Runs on Android Termux and other Linux systems.
 
 ## Installation
 
 ```bash
+pkg install python python-numpy   # Termux; NumPy is optional (without it training runs in pure Python)
 pip install amv-train
-
-# For multi-device distributed 44GB Virtual RAM Pooling (Required):
-pip install amv-cluster
 ```
 
-## Python Quickstart
+## Quick start
+
+```bash
+amv-train doctor
+amv-train train --model lora --epochs 3 --checkpoint lora.safetensors
+amv-train train --model lora --epochs 3 --resume lora.safetensors
+```
+
+`train` without `--data` uses random synthetic data, which checks that training runs and teaches the model nothing. It prints one line per epoch and ends with `__DONE__`:
+
+```
+__METRICS__:{"event": "step", "epoch": 1, "totalEpochs": 3, "loss": 1.31, "step": 4, "totalSteps": 12, "batchesPerEpoch": 4, "latencyMs": 5.5}
+__METRICS__:{"event": "checkpoint", "path": "lora.safetensors", "tensorsSaved": 6, "sizeBytes": 6771}
+__DONE__
+```
+
+Training on your own data:
+
+- `.jsonl` / `.json`: one object per line, `{"input": [numbers], "target": [numbers]}` (`--model mlp` or `lora`)
+- `.safetensors`: tensors `inputs` and `targets` (`--model mlp` or `lora`)
+- `.txt`: plain text, read as bytes (`--model transformer`); `.bin` / `.mmap`: token file
+
+```bash
+amv-train train --model transformer --data corpus.txt --epochs 2 --seq-len 16 --batch-size 4 --checkpoint tiny.safetensors
+```
+
+`--model` builds one of three small models created from scratch: an MLP, a LoRA linear layer, or a two-layer transformer. `train` does not load an existing language model.
+
+## Python
 
 ```python
 import amv_train as tt
+from amv_train import nn, optim
 
-# 1. Diffusion LoRA Training
-tt.diffusion.train_diffusion_lora(
-    image_dir="./training_images",
-    output_path="./adapter_diffusion.safetensors",
-    prompt="industrial technical illustration",
-    resolution=512,
-    epochs=5,
-    lr=0.0001,
-    rank=8,
-    backend="vulkan"
-)
+x = tt.randn((16, 32))
+y = tt.randn((16, 32))
 
-# 2. Vision VLM LoRA Training
-tt.vision.train_vision_vlm_lora(
-    data_source="./vlm_dataset.jsonl",
-    output_path="./adapter_vision.safetensors",
-    epochs=3,
-    backend="vulkan"
-)
+model = nn.LoRALinear(in_features=32, out_features=32, rank=4)
+optimizer = optim.AdamW(nn.adapter_parameters(model), lr=0.01)
+criterion = nn.MSELoss()
+
+for step in range(5):
+    optimizer.zero_grad()
+    loss = criterion(model(x), y)
+    loss.backward()
+    optimizer.step()
+    print(step, loss.item())
+
+tt.adapters.export_target_adapter(model, target="llamacpp", output_path="adapter.safetensors")
 ```
 
-## AMEVA Cluster Multi-Device Virtual RAM Manual
-To train models exceeding single-device physical memory across multiple Android smartphones:
-```bash
-# Step 1: Run worker on contributor phones (e.g. S21, S20, A53)
-ameva-cluster worker --port 50052 --guard-band 300
-
-# Step 2: Probe fleet from coordinator phone (e.g. S25)
-amv-train cluster-probe --fleet 192.168.1.101:50052,192.168.1.102:50052
-
-# Step 3: Run distributed pipeline training on aggregated 44GB virtual RAM pool
-amv-train train --model tiny-transformer --data ./corpus.txt \
-  --virtual-ram-pool 192.168.1.101:50052,192.168.1.102:50052 \
-  --vocab-slice 4096 --chunk-layers 2 --backend vulkan
-```
-
-## CLI Usage
+## Image, speech and vision pipelines, PEFT and RL
 
 ```bash
-# Diffusion LoRA
-amv-train diffusion-train --image-dir ./images --output ./adapter.safetensors --epochs 5
-
-# Vision VLM LoRA
-amv-train vision-train --data ./vlm.jsonl --output ./vlm_adapter.safetensors --epochs 3
-
-# Whisper STT LoRA
-amv-train stt-train --data ./audio.jsonl --output ./stt_adapter.safetensors --epochs 4
-
-# TTS Style LoRA
-amv-train tts-train --data ./speech.jsonl --output ./tts_adapter.safetensors --epochs 5
-
-# LLM LoRA with GPU Slicing
-amv-train train --model tiny-transformer --data ./corpus.txt --vocab-slice 4096 --chunk-layers 2
+amv-train diffusion-train --image-dir ./images --resolution 256 --epochs 1 --output diffusion.safetensors
+amv-train vision-train --data ./vlm.jsonl --epochs 1 --output vision.safetensors
+amv-train stt-train --data ./speech.jsonl --epochs 1 --output stt.safetensors
+amv-train tts-train --data ./voice.jsonl --epochs 1 --output tts.safetensors
+amv-train peft --type lora --epochs 3 --output adapter.safetensors
+amv-train export --adapter adapter.safetensors --target bitnet --output exported.safetensors
+amv-train rl --method dpo --epochs 3
 ```
 
-## Documentation & Repository
-- Official Documentation: https://ameva.pro/lib/train/
-- GitHub Repository: https://github.com/uno-km/amv-train
+Python: `tt.diffusion.train_diffusion_lora`, `tt.vision.train_vision_vlm_lora`, `tt.audio.train_stt_lora`, `tt.audio.train_tts_lora`.
+
+What these do today, so that the results are not mistaken for more:
+
+- They train small, randomly initialised models that are part of this package. No Stable Diffusion, Whisper, TTS, vision-language or BitNet model is loaded, and the written adapters do not correspond to any of those models.
+- `diffusion-train` uses downscaled pixels as latents (no VAE). `vision-train`, `stt-train` and `tts-train` derive image and audio features from a hash of the first 4096 bytes of each file, not from its content.
+- `peft` and `rl` run on random data.
+- Adapters are SafeTensors files with a `_config.json` next to them. They are not GGUF files.
+
+Dataset lines: vision `{"image": "a.png", "question": "...", "answer": "..."}`, speech and voice `{"audio": "a.wav", "text": "..."}`. A directory of files (with `.txt` next to them) also works.
+
+## Backends
+
+`--backend` / `set_backend()`: `auto`, `numpy`, `python`, `vulkan`, `amuda`. `auto` takes the first usable of `amuda`, `vulkan`, `numpy`, `python`; a backend that is not usable is rejected with its cause.
+
+- `vulkan` offloads matrix multiplication only, and needs `amv-runtime`, NumPy, a usable GPU and the library `libameva_vulkan.so`. That library is not in the `amv-runtime` 2.9.0 wheel, `ameva install` does not provide it and there is no published download, so with published packages alone `vulkan` is not available.
+- `amuda` needs the module `ameva_compute`, which is not on PyPI ([source](https://github.com/uno-km/ameva-compute)).
+
+## Multiple devices
+
+```bash
+amv-train cluster-worker --port 50052
+amv-train cluster-probe --rpc 192.168.0.11:50052,192.168.0.12:50052
+```
+
+`cluster-worker` starts a worker that reports its memory; `cluster-probe` lists the workers and adds up their memory. The protocol has no authentication: use it on a network you trust. `train --rpc` only checks that the addresses accept a connection; the training itself runs on the local device.
+
+## Options
+
+| Command | Options [default] |
+| :--- | :--- |
+| `info` | `--json` |
+| `doctor` | `--json` |
+| `benchmark` | `--dim` [256], `--json` |
+| `check` | - |
+| `score` | - |
+| `demo` | `demo_number` |
+| `train` | `--model` (mlp/lora/transformer) [mlp], `--data`, `--dim` [32], `--rank` [8], `--epochs` [5], `--lr` [0.001], `--batch-size` [16], `--seq-len` [32], `--backend` [auto], `--checkpoint`, `--resume`, `--rpc`, `-ts`, `--tensor-split`, `--cluster-rpc-servers`, `--cluster-split-mode`, `--cluster-tensor-split`, `--cluster-vram-budget`, `--vocab-slice`, `--chunk-layers`, `--stream-layers`, `--virtual-ram-pool` |
+| `cluster-worker` | `--host` [0.0.0.0], `--port` [50052], `--backend` [auto], `--guard-band` [300] |
+| `cluster-probe` | `--rpc` **required**, `--guard-band` [300] |
+| `peft` | `--type` (lora/dora) [lora], `--target` (llamacpp/bitnet/diffusion/vision/tts/stt) [llamacpp], `--dim` [64], `--rank` [8], `--alpha` [16.0], `--epochs` [5], `--lr` [0.001], `--batch-size` [16], `--backend` [auto], `--output` |
+| `diffusion-train` | `--image-dir` **required**, `--output`, `--prompt` [a photo of subject], `--resolution` (256/512/768) [512], `--epochs` [5], `--lr` [0.001], `--batch-size` [1], `--rank` [4], `--alpha` [1.0], `--backend` [auto] |
+| `vision-train` | `--data` **required**, `--output`, `--epochs` [5], `--lr` [0.001], `--batch-size` [1], `--rank` [4], `--alpha` [1.0], `--backend` [auto] |
+| `stt-train` | `--data` **required**, `--output`, `--epochs` [5], `--lr` [0.001], `--batch-size` [1], `--rank` [4], `--alpha` [1.0], `--backend` [auto] |
+| `tts-train` | `--data` **required**, `--output`, `--epochs` [5], `--lr` [0.001], `--batch-size` [1], `--rank` [4], `--alpha` [1.0], `--backend` [auto] |
+| `rl` | `--method` (grpo/dpo/ppo) [grpo], `--group-size` [4], `--epochs` [5], `--lr` [0.001], `--beta` [0.04], `--epsilon` [0.2], `--backend` [auto] |
+| `export` | `--adapter` **required**, `--target` (llamacpp/bitnet/diffusion/vision/tts/stt) **required**, `--output` **required**, `--base-model` [unknown] |
+| `component`, `model`, `instance` | control commands from `amv-component-sdk`; see `amv-train component --help` |
+
+`amv-train --version` prints the version. Notes:
+
+- `--stream-layers`, `--chunk-layers` and `--virtual-ram-pool` are accepted but do not change how the computation runs. `--vocab-slice N` limits the transformer output to the first N token ids.
+- `demo` and `score` need a source checkout (the example and test files are not in the wheel).
 
 ## License
 Apache-2.0 License. Copyright (c) 2026 Eunho Kim (@uno-km).
-
-
-## What's New in v2.1.0 — Vulkan Backend Line-Break Syntax Patch & DAG Autograd Hardening
-
-- Fixed CRLF line-break syntax error in Vulkan compute shader backend.
-- Hardened SafeTensors zero-copy memory mapping and LoRA gradient accumulation.
-- Standardized Apache-2.0 SPDX license headers and published npm package v2.1.0.

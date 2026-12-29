@@ -364,15 +364,15 @@ def run_session(cfg: Dict[str, Any]) -> None:
 
         # 4.2 Restore Optimizer Momentum Buffers
         if hasattr(optimizer, "state"):
-            for p_idx, param in enumerate(model.parameters()):
+            for p_idx, param in enumerate(optimizer.params):  # state is keyed by this index
                 exp_avg_key = f"optim_exp_avg_{p_idx}"
                 exp_avg_sq_key = f"optim_exp_avg_sq_{p_idx}"
                 if exp_avg_key in loaded_tensors and exp_avg_sq_key in loaded_tensors:
-                    if param not in optimizer.state:
-                        optimizer.state[param] = {}
-                    optimizer.state[param]["step"] = int(ckpt_meta.get("global_step", 1))
-                    optimizer.state[param]["exp_avg"] = loaded_tensors[exp_avg_key].data
-                    optimizer.state[param]["exp_avg_sq"] = loaded_tensors[exp_avg_sq_key].data
+                    optimizer.state[p_idx] = {
+                        "step": int(ckpt_meta.get("global_step", 1)),
+                        "exp_avg": loaded_tensors[exp_avg_key].data,
+                        "exp_avg_sq": loaded_tensors[exp_avg_sq_key].data,
+                    }
 
     # 5. Training Loop with Mini-Batch Iteration
     global_step = 0

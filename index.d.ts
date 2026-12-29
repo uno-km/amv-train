@@ -83,7 +83,7 @@ export interface TrainerConfig {
   lr?: number;
   batchSize?: number;
   seqLen?: number;
-  backend?: 'auto' | 'cpu' | 'numpy' | 'vulkan';
+  backend?: 'auto' | 'numpy' | 'python' | 'vulkan' | 'amuda';
 }
 
 export interface FitOptions {

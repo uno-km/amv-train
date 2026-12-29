@@ -1,4 +1,4 @@
-# AMV-Train (v2.0.0)
+# AMV-Train
 
 > **마이그레이션 안내**: 이 패키지는 `termux-train`에서 `amv-train`로 이름이 바뀌었습니다. 기존 `termux-train` 배포본(PyPI/npm)은 호환을 위해 당분간 유지되나 deprecated 상태이며 더 이상 갱신되지 않습니다. `pip install amv-train` / `npm install amv-train`로 전환하십시오.
 >
@@ -10,369 +10,156 @@
 [![npm downloads](https://img.shields.io/npm/dm/amv-train.svg?style=flat-square&color=b91c1c)](https://www.npmjs.com/package/amv-train)
 [![License](https://img.shields.io/badge/License-Apache_2.0-004499.svg?style=flat-square)](https://github.com/uno-km/amv-train)
 
-> **Unified Multimodal On-Device Deep Learning & LoRA Training Framework for Android Termux with 6-Modality Adapters (LLM, Diffusion, VLM, STT, TTS, BitNet), GPU Slicing, and 44GB Disaggregated Cluster Virtual RAM Pooling**
-
----
-
-## What's New in v2.1.0 — Vulkan Backend Line-Break Syntax Patch & DAG Autograd Hardening
-
-- Fixed CRLF line-break syntax error in Vulkan compute shader backend.
-- Hardened SafeTensors zero-copy memory mapping and LoRA gradient accumulation.
-- Standardized Apache-2.0 SPDX license headers and published npm package v2.1.0.
-
----
-
-## Executive Summary & Architecture Overview
-
-**AMV-Train v2.0.0** is an industrial-grade, zero-dependency deep learning framework engineered specifically for constrained ARM64 Bionic environments (Android Termux, mobile Linux, embedded edge devices). By combining a C-vectorized Directed Acyclic Graph (DAG) Autograd runtime with mobile hardware acceleration (Vulkan Compute, OpenCL, ARM64 NEON), AMV-Train enables full backward gradient propagation, parameter-efficient fine-tuning (LoRA / DoRA), and reinforcement learning directly on mobile devices.
-
-```
-+---------------------------------------------------------------------------------------------------+
-|                                         AMV-TRAIN v3.0.3                                          |
-|                           Unified Multimodal On-Device Deep Learning Engine                       |
-+---------------------------------------------------------------------------------------------------+
-                                                  |
-        +-----------------------------------------+-----------------------------------------+
-        |                                                                                   |
-        v                                                                                   v
-+-------------------------------+                                           +-------------------------------+
-|     6-Modality Adapters       |                                           |     Memory & Scaling Subsys   |
-|  - LLM / DoRA / TinyLM        |                                           |  - Single-Device GPU Slicing  |
-|  - Image Diffusion LoRA       |                                           |    * Vocab Slicing            |
-|  - Vision Multimodal (VLM)    |                                           |    * Chunked Layer Dispatch   |
-|  - Whisper STT Acoustic LoRA  |                                           |    * Layer Streaming          |
-|  - Speech TTS Style LoRA      |                                           |  - 44GB Cluster Virtual RAM   |
-|  - BitNet 1.58-bit Ternary    |                                           |  - 300MB Guard-Band Memory    |
-+-------------------------------+                                           +-------------------------------+
-        |                                                                                   |
-        +-----------------------------------------+-----------------------------------------+
-                                                  |
-                                                  v
-+---------------------------------------------------------------------------------------------------+
-|                             Target-Aware Runtime Export & Compatibility                           |
-|    ComfyUI / Diffusers   |   llama.cpp / GGUF   |   amv-vision   |   amv-stt   |   BitNet  |
-+---------------------------------------------------------------------------------------------------+
-```
-
-### Core Architectural Pillars
-
-1. **Zero External Heavy Dependencies**: Executes autonomously without PyTorch, LibTorch, CMake, or heavy BLAS runtimes. Pure Python DAG autograd paired with optional C-accelerator ABI (`libamv_train_accel.so`) or Vulkan compute shaders.
-2. **6-Modality Target-Aware Adapters**: Generates standard SafeTensors weights and companion `_config.json` manifests natively recognized by major desktop and mobile inference runtimes without conversion tooling.
-3. **Single-Device GPU Slicing**: Bypasses mobile Unified Memory Architecture (UMA) spikes and watchdog timeouts on ARM Mali and Qualcomm Adreno GPUs through granular vocabulary chunking and layer streaming.
-4. **44GB Disaggregated Cluster Virtual RAM Pooling**: Binds physical memory across heterogeneous mobile nodes (e.g., Galaxy S25, S21, S20, A53, A35) into an aggregated pipeline training session protected by a 300MB memory Guard-Band against the Android Low Memory Killer (LMK).
-5. **100% Dual-Engine Parity**: Complete feature and interface symmetry across Python CLI (`amv-train`), Node.js Global CLI (`amv-train`), Python Library (`import amv_train`), and Node.js SDK (`import { ... } from 'amv-train'`).
-
----
+> On-device training of small models and LoRA / DoRA adapters in Python (with an optional NumPy backend), with a command line, a Python API and a Node.js wrapper. Runs on Android Termux and other Linux systems.
 
 ## Installation
 
-### 1. Via Python Package Index (PyPI)
 ```bash
+pkg install python python-numpy   # Termux; NumPy is optional (without it training runs in pure Python)
 pip install amv-train
 ```
 
-### 2. Via Node Package Manager (npm)
-```bash
-npm install -g amv-train
-```
-
-### 3. Standalone Bootstrap Script (Termux One-Liner)
-```bash
-pkg update && pkg install -y python nodejs clang
-bash <(curl -sSL https://raw.githubusercontent.com/uno-km/amv-train/main/install.sh)
-```
-
----
-
-## 6-Modality Training Pipelines & CLI Reference
-
-### 1. Image Diffusion LoRA Training (`diffusion-train`)
-Trains latent diffusion cross-attention LoRA layers. Integrates a deterministic DDPM noise scheduler, sinusoidal timestep MLP, and SHA-256 disk-based VAE latent caching to eliminate redundant image decoding across epochs. Outputs ComfyUI- and Diffusers-compatible SafeTensors adapters.
+## Quick start
 
 ```bash
-amv-train diffusion-train \
-  --image-dir ./training_images \
-  --prompt "high quality product photograph, 4k" \
-  --output ./adapter_diffusion.safetensors \
-  --resolution 512 \
-  --epochs 5 \
-  --batch-size 1 \
-  --lr 0.0001 \
-  --rank 8 \
-  --alpha 16.0 \
-  --backend vulkan
+amv-train doctor
+amv-train train --model lora --epochs 3 --checkpoint lora.safetensors
+amv-train train --model lora --epochs 3 --resume lora.safetensors
 ```
 
-### 2. Vision Multimodal VLM LoRA Training (`vision-train`)
-Trains multimodal projection adapters and visual cross-attention layers. Operates on image-text pairs formatted in LLaVA or Qwen2-VL visual question answering schemas. Directly bridges into the `amv-vision` mobile inference runtime.
+`train` without `--data` uses random synthetic data, which checks that training runs and teaches the model nothing. It prints one line per epoch and ends with `__DONE__`:
+
+```
+__METRICS__:{"event": "step", "epoch": 1, "totalEpochs": 3, "loss": 1.31, "step": 4, "totalSteps": 12, "batchesPerEpoch": 4, "latencyMs": 5.5}
+__METRICS__:{"event": "checkpoint", "path": "lora.safetensors", "tensorsSaved": 6, "sizeBytes": 6771}
+__DONE__
+```
+
+Training on your own data:
+
+- `.jsonl` / `.json`: one object per line, `{"input": [numbers], "target": [numbers]}` (`--model mlp` or `lora`)
+- `.safetensors`: tensors `inputs` and `targets` (`--model mlp` or `lora`)
+- `.txt`: plain text, read as bytes (`--model transformer`); `.bin` / `.mmap`: token file
 
 ```bash
-amv-train vision-train \
-  --data ./vlm_dataset.jsonl \
-  --output ./adapter_vision.safetensors \
-  --epochs 3 \
-  --batch-size 2 \
-  --lr 0.0002 \
-  --rank 8 \
-  --alpha 16.0 \
-  --backend vulkan
+amv-train train --model transformer --data corpus.txt --epochs 2 --seq-len 16 --batch-size 4 --checkpoint tiny.safetensors
 ```
 
-### 3. Speech-to-Text Whisper LoRA Training (`stt-train`)
-Performs acoustic adaptation on Whisper encoder-decoder attention blocks. Features automated Mel filterbank spectrogram extraction and persistent caching. Natively consumable by `amv-stt`.
+`--model` builds one of three small models created from scratch: an MLP, a LoRA linear layer, or a two-layer transformer. `train` does not load an existing language model.
 
-```bash
-amv-train stt-train \
-  --data ./speech_corpus.jsonl \
-  --output ./adapter_stt.safetensors \
-  --epochs 4 \
-  --batch-size 4 \
-  --lr 0.0005 \
-  --rank 4 \
-  --backend vulkan
-```
+## Python
 
-### 4. Text-to-Speech Style Adaptation LoRA Training (`tts-train`)
-Fine-tunes speaker embedding and acoustic style parameters for neural speech synthesis. Generates low-rank voice profile adapters directly compatible with `amv-tts`.
-
-```bash
-amv-train tts-train \
-  --data ./voice_samples.jsonl \
-  --output ./adapter_tts.safetensors \
-  --epochs 5 \
-  --batch-size 2 \
-  --lr 0.0003 \
-  --rank 4 \
-  --backend cpu
-```
-
-### 5. Large Language Model PEFT (`train` / `peft`)
-Trains LoRA / DoRA weight matrices over multi-head attention and feed-forward projections with RoPE positional encodings. Supports single-device GPU slicing flags to eliminate out-of-memory crashes on mobile GPUs. Exports standard GGUF PEFT adapters for `llama.cpp`.
-
-```bash
-amv-train train \
-  --model tiny-transformer \
-  --data ./training_corpus.txt \
-  --output ./adapter_llm.safetensors \
-  --epochs 3 \
-  --lr 0.0002 \
-  --lora-rank 8 \
-  --lora-alpha 16.0 \
-  --vocab-slice 4096 \
-  --chunk-layers 2 \
-  --stream-layers \
-  --backend vulkan
-```
-
-### 6. BitNet 1.58-bit Ternary Quantization-Aware Training
-Applies dynamic activation scaling and ternary weight quantization $\{-1, 0, +1\}$ during forward and backward passes. Directly exports quantized kernels compatible with `bitnet.cpp` and `amv-bitnet`.
-
-```bash
-amv-train train \
-  --model bitnet \
-  --quantize-bits 1.58 \
-  --data ./corpus.txt \
-  --output ./bitnet_adapter.safetensors \
-  --backend opencl
-```
-
----
-
-## Complete Parameter Reference Matrix
-
-| Parameter Flag | Type | Default | Applicable Subcommands | Engineering Semantics & Usage Description |
-| :--- | :--- | :--- | :--- | :--- |
-| `--image-dir` | String | *Required* | `diffusion-train` | Absolute or relative path to directory containing source training images (`.png`, `.jpg`). |
-| `--prompt` | String | `""` | `diffusion-train` | Conditioning text prompt applied across image diffusion training instances. |
-| `--resolution` | Integer | `512` | `diffusion-train` | Input image dimension for latent VAE spatial encoding ($H=W$). |
-| `--data` | String | *Required* | `vision-train`, `stt-train`, `tts-train`, `train`, `rl` | Path to dataset file (`.jsonl`, `.txt`, `.csv`). |
-| `--output` | String | *Required* | All training subcommands | Destination filepath for exported `.safetensors` adapter file. |
-| `--epochs` | Integer | `3` | All training subcommands | Total complete passes over the dataset. |
-| `--batch-size` | Integer | `1` | All training subcommands | Micro-batch size per training step. |
-| `--lr` | Float | `0.0001` | All training subcommands | Optimization learning rate for AdamW / SGD gradient update. |
-| `--rank` / `--lora-rank` | Integer | `8` | All training subcommands | Inner rank dimension $r$ for LoRA projection matrices $A \in \mathbb{R}^{r \times d_{in}}$ and $B \in \mathbb{R}^{d_{out} \times r}$. |
-| `--alpha` / `--lora-alpha`| Float | `16.0` | All training subcommands | Scaling hyperparameter $\alpha$ for LoRA weight contribution ($\Delta W = \frac{\alpha}{r} BA$). |
-| `--backend` | String | `auto` | All subcommands | Compute acceleration backend: `auto`, `vulkan`, `opencl`, `cpu`. |
-| `--vocab-slice` | Integer | `0` (off) | `train`, `peft` | Granular vocabulary partition size to prevent GPU out-of-memory spikes during softmax cross-entropy. |
-| `--chunk-layers` | Integer | `0` (off) | `train`, `peft` | Number of sequential transformer layers evaluated per GPU dispatch to prevent OS watchdog timeout resets. |
-| `--stream-layers` | Boolean | `false` | `train`, `peft` | Dynamically streams inactive layer weights between system RAM and GPU buffer memory. |
-| `--virtual-ram-pool` | String | `""` | `train`, `diffusion-train`, `peft` | Cluster connection endpoint (`host:port`) binding local training session to aggregated virtual RAM pool. |
-| `--guard-band` | Integer | `300` | `cluster-worker`, `train` | Reserved unallocated system RAM buffer (in MB) preventing Android Low Memory Killer (LMK) aborts. |
-| `--method` | String | `grpo` | `rl` | Reinforcement learning optimization algorithm: `grpo`, `dpo`, `ppo`. |
-| `--group-size` | Integer | `4` | `rl` | Generation group candidate size for Group Relative Policy Optimization (GRPO). |
-| `--beta` | Float | `0.1` | `rl` | KL divergence regularization coefficient for DPO and GRPO reference policy stabilization. |
-| `--host` | String | `0.0.0.0` | `cluster-worker`, `cluster-probe`| Network host address for disaggregated virtual RAM clustering daemon. |
-| `--port` | Integer | `50052` | `cluster-worker`, `cluster-probe`| Network TCP port for cluster worker coordination. |
-
----
-
-## Single-Device GPU Slicing Architecture
-
-On mobile platforms, the GPU and CPU share a Unified Memory Architecture (UMA). Large batch matrix multiplications during autograd activation accumulation trigger sudden memory surges that prompt the Android system to issue SIGKILL signals. Furthermore, ARM Mali GPU driver stacks enforce a hardware watchdog timeout: any single compute command buffer executing longer than 2.0 seconds is terminated with `VK_ERROR_DEVICE_LOST`.
-
-```
-                        MOBILE UNIFIED RAM (LPDDR5)
-+-------------------------------------------------------------------------+
-| OS Kernel / Termux Base | Active Layer Buffer | Guard-Band Buffer (300MB)|
-+-------------------------------------------------------------------------+
-                                   ^
-                                   |  Layer Streaming Swap
-                                   v
-                        VULKAN / OPENCL GPU ENGINE
-+-------------------------------------------------------------------------+
-| [Vocab Chunk 1] -> [Vocab Chunk 2] | [Layer N] -> [Layer N+1] (Chunked) |
-+-------------------------------------------------------------------------+
-```
-
-To neutralize these constraints:
-- **Vocab Slicing (`--vocab-slice 4096`)**: Partitions vocabulary projection matrices into slices of 4,096 tokens, performing sequential cross-entropy reductions with minimal temporary tensor overhead.
-- **Chunked Layer Dispatch (`--chunk-layers 2`)**: Segments multi-layer transformer forward-backward passes into 2-layer dispatches, returning control to the Vulkan queue to reset watchdog timers.
-- **Layer Streaming (`--stream-layers`)**: Maintains only active weight layers inside device GPU memory buffers, paging inactive weights into host RAM.
-
----
-
-## 44GB Disaggregated Cluster Virtual RAM Pooling (Powered by AMEVA Cluster)
-
-> [!IMPORTANT]
-> **Prerequisite: Official AMEVA Cluster Runtime (`ameva-cluster`) Required**  
-> Multi-device distributed memory pooling and cross-device tensor pipeline execution require the official **`ameva-cluster`** control plane. Single-device training (CPU, Vulkan, OpenCL) runs entirely standalone, but distributed cluster pooling features will raise `ClusterLicenseRequiredError` (E403) unless `ameva-cluster` is installed.  
-> ```bash
-> pip install amv-cluster amv-train
-> # or via npm:
-> npm install -g @ameva/cluster amv-train
-> ```
-
-When training deep learning models that exceed physical mobile device memory (e.g. 7B+ parameter models, high-resolution diffusion unets, or multimodal projectors), AMV-Train binds heterogeneous smartphone clusters into a unified virtual memory pool. Idle mobile devices contribute unallocated LPDDR RAM via lightweight worker daemons managed by AMEVA Cluster.
-
-```
-+-------------------------------------------------------------------------+
-|              COORDINATOR / PRIMARY NODE (Galaxy S25 - 12GB)             |
-|                Directs Training Pipeline & Weight Updates               |
-+-------------------------------------------------------------------------+
-           |                           |                           |
-  gRPC/HTTP RPC               gRPC/HTTP RPC               gRPC/HTTP RPC
-  (MasterTunnel)              (MasterTunnel)              (MasterTunnel)
-           v                           v                           v
-+--------------------+      +--------------------+      +--------------------+
-| WORKER 1 (S21)     |      | WORKER 2 (S20)     |      | WORKER 3 (A53/A35) |
-| RAM: 8GB LPDDR5    |      | RAM: 12GB LPDDR5   |      | RAM: 12GB LPDDR4X  |
-| Dedicated: 6.8GB   |      | Dedicated: 10.5GB  |      | Dedicated: 9.2GB   |
-+--------------------+      +--------------------+      +--------------------+
-           \                           |                           /
-            +--------------------------+--------------------------+
-                                       |
-                                       v
-                       TOTAL AGGREGATED VIRTUAL POOL: ~44GB
-```
-
-### Complete Cluster Step-by-Step Operation Manual
-
-#### Step 1: Network & Environment Setup
-Ensure all participating smartphones are connected to the same local Wi-Fi network, router, or tethered hotspot. Verify TCP port `50052` is accessible between nodes:
-```bash
-pkg update && pkg install -y python clang netcat-openbsd
-pip install --upgrade amv-cluster amv-train
-```
-
-#### Step 2: Launching Cluster Workers on Contributor Nodes
-On each memory-contributor smartphone (e.g., Galaxy S21, S20, A53), start the worker daemon. The `--guard-band 300` flag reserves 300MB of unallocated system RAM at all times to prevent the Android Low Memory Killer (LMK) from terminating processes:
-```bash
-# Option A: Directly through ameva-cluster
-ameva-cluster worker --port 50052 --guard-band 300
-
-# Option B: Through amv-train CLI bridge
-amv-train cluster-worker --port 50052 --guard-band 300
-```
-
-#### Step 3: Probing and Discovering Fleet Nodes
-On your primary coordinator smartphone (e.g., Galaxy S25), run a cluster probe to inspect node reachability, available LPDDR memory headroom, and network round-trip ping times:
-```bash
-amv-train cluster-probe --fleet 192.168.1.101:50052,192.168.1.102:50052,192.168.1.103:50052
-```
-
-#### Step 4: Initiating Distributed Virtual RAM Pipeline Training
-Train across the aggregated 44GB virtual RAM pool with zero changes to model architecture:
-```bash
-# Distributed LLM LoRA Training with GPU Slicing
-amv-train train \
-  --model tiny-transformer \
-  --data ./large_corpus.txt \
-  --output ./cluster_adapter.safetensors \
-  --virtual-ram-pool 192.168.1.101:50052,192.168.1.102:50052,192.168.1.103:50052 \
-  --epochs 5 \
-  --vocab-slice 4096 \
-  --chunk-layers 2 \
-  --backend vulkan
-
-# Distributed Image Diffusion LoRA Training
-amv-train diffusion-train \
-  --image-dir ./dataset \
-  --output ./diff_cluster_adapter.safetensors \
-  --virtual-ram-pool 192.168.1.101:50052,192.168.1.102:50052 \
-  --epochs 5 \
-  --backend vulkan
-```
-
-#### Step 5: MasterTunnel Cryptographic Loopback Security
-When passing sensitive weights and intermediate activations across untrusted Wi-Fi subnets, `amv-train` and `ameva-cluster` automatically spawn an authenticated `MasterTunnel` that wraps all inter-device gRPC/HTTP RPC traffic with an ephemeral SHA-256 cryptographic handshake.
-
----
-
-## Programmatic SDK Usage
-
-### Python SDK
 ```python
 import amv_train as tt
+from amv_train import nn, optim
 
-# High-level training interface
-trainer = tt.TermuxTrainer(
-    model_type="lora",
-    lora_rank=8,
-    lora_alpha=16.0,
-    backend="vulkan",
-    vocab_slice=4096,
-    chunk_layers=2
-)
+x = tt.randn((16, 32))
+y = tt.randn((16, 32))
 
-metrics = trainer.fit(
-    data_path="./corpus.txt",
-    epochs=3,
-    learning_rate=0.0002,
-    output_path="./model_lora.safetensors"
-)
-print(f"Final training loss: {metrics['final_loss']:.4f}")
+model = nn.LoRALinear(in_features=32, out_features=32, rank=4)
+optimizer = optim.AdamW(nn.adapter_parameters(model), lr=0.01)
+criterion = nn.MSELoss()
+
+for step in range(5):
+    optimizer.zero_grad()
+    loss = criterion(model(x), y)
+    loss.backward()
+    optimizer.step()
+    print(step, loss.item())
+
+tt.adapters.export_target_adapter(model, target="llamacpp", output_path="adapter.safetensors")
 ```
 
-### Node.js / TypeScript SDK
-```typescript
-import { trainDiffusion, trainVision, trainSTT, TermuxTrainer } from 'amv-train';
+## Node.js
 
-// Asynchronous image diffusion fine-tuning
-const result = await trainDiffusion({
-  imageDir: './training_images',
-  output: './adapter_diffusion.safetensors',
-  prompt: 'photorealistic macro nature photography',
-  resolution: 512,
-  epochs: 5,
-  backend: 'vulkan'
-});
-console.log(`Diffusion training completed with status: ${result.status}`);
+The npm package is a wrapper: training runs in the Python package, so `pip install amv-train` is needed as well.
+
+```bash
+npm install amv-train
 ```
 
----
+```javascript
+const { TermuxTrainer } = require('amv-train');   // `import { TermuxTrainer } from 'amv-train'` also works
 
-## Target Runtime Compatibility & Adapter Hub
+async function main() {
+  const trainer = new TermuxTrainer({ modelType: 'lora', dim: 32, loraRank: 4 });
+  trainer.on('step', (m) => console.log(m.epoch, m.loss));
+  const result = await trainer.fit({ epochs: 3, checkpointPath: 'lora.safetensors' });
+  console.log(result.status, result.checkpoint.path);
+}
 
-All adapters generated by AMV-Train are zero-conversion artifacts accompanied by a standardized `_config.json` sidecar.
+main();
+```
 
-| Target Runtime | Adapter Format | Companion Sidecar | Validation Status |
-| :--- | :--- | :--- | :--- |
-| **ComfyUI / Diffusers** | `.safetensors` (UNet CrossAttention) | `adapter_diffusion_config.json` | Validated by automated checks |
-| **llama.cpp / GGUF** | `.safetensors` / GGUF LoRA | `adapter_llm_config.json` | Validated by automated checks |
-| **amv-vision** | `.safetensors` (Multimodal Projector) | `adapter_vision_config.json` | Validated by automated checks |
-| **amv-stt** | `.safetensors` (Whisper Attention) | `adapter_stt_config.json` | Validated by automated checks |
-| **amv-tts** | `.safetensors` (Speaker Style) | `adapter_tts_config.json` | Validated by automated checks |
-| **bitnet.cpp** | `.safetensors` (Ternary 1.58-bit) | `bitnet_config.json` | Validated by automated checks |
+`fit()` takes `epochs`, `lr`, `dataPath`, `checkpointPath`, `resumePath` and resolves to `{ status, epochs, modelType, checkpoint }`. The other exports are `runDoctor()`, `runBenchmark()`, `benchmark()` (async), and `trainDiffusion()`, `trainVision()`, `trainSTT()`, `trainTTS()`, `runClusterProbe()`, which run the CLI command of the same name (option names in camelCase, for example `imageDir`) and resolve to `{ status, subcommand, stdout, stderr }`.
+
+`npm install -g amv-train` installs a Node `amv-train` command with the same name as the Python one. Its `train` passes on only `--model`, `--dim`, `--rank`, `--epochs`, `--lr`, `--batch-size`, `--seq-len`, `--backend`, `--data`, `--checkpoint` and `--resume`, and `benchmark` only `--dim` and `--json`; most other commands are handed to the Python CLI.
+
+## Image, speech and vision pipelines, PEFT and RL
+
+```bash
+amv-train diffusion-train --image-dir ./images --resolution 256 --epochs 1 --output diffusion.safetensors
+amv-train vision-train --data ./vlm.jsonl --epochs 1 --output vision.safetensors
+amv-train stt-train --data ./speech.jsonl --epochs 1 --output stt.safetensors
+amv-train tts-train --data ./voice.jsonl --epochs 1 --output tts.safetensors
+amv-train peft --type lora --epochs 3 --output adapter.safetensors
+amv-train export --adapter adapter.safetensors --target bitnet --output exported.safetensors
+amv-train rl --method dpo --epochs 3
+```
+
+Python: `tt.diffusion.train_diffusion_lora`, `tt.vision.train_vision_vlm_lora`, `tt.audio.train_stt_lora`, `tt.audio.train_tts_lora`.
+
+What these do today, so that the results are not mistaken for more:
+
+- They train small, randomly initialised models that are part of this package. No Stable Diffusion, Whisper, TTS, vision-language or BitNet model is loaded, and the written adapters do not correspond to any of those models.
+- `diffusion-train` uses downscaled pixels as latents (no VAE). `vision-train`, `stt-train` and `tts-train` derive image and audio features from a hash of the first 4096 bytes of each file, not from its content.
+- `peft` and `rl` run on random data.
+- Adapters are SafeTensors files with a `_config.json` next to them. They are not GGUF files.
+
+Dataset lines: vision `{"image": "a.png", "question": "...", "answer": "..."}`, speech and voice `{"audio": "a.wav", "text": "..."}`. A directory of files (with `.txt` next to them) also works.
+
+## Backends
+
+`--backend` / `set_backend()`: `auto`, `numpy`, `python`, `vulkan`, `amuda`. `auto` takes the first usable of `amuda`, `vulkan`, `numpy`, `python`; a backend that is not usable is rejected with its cause.
+
+- `vulkan` offloads matrix multiplication only, and needs `amv-runtime`, NumPy, a usable GPU and the library `libameva_vulkan.so`. That library is not in the `amv-runtime` 2.9.0 wheel, `ameva install` does not provide it and there is no published download, so with published packages alone `vulkan` is not available.
+- `amuda` needs the module `ameva_compute`, which is not on PyPI ([source](https://github.com/uno-km/ameva-compute)).
+
+## Multiple devices
+
+```bash
+amv-train cluster-worker --port 50052
+amv-train cluster-probe --rpc 192.168.0.11:50052,192.168.0.12:50052
+```
+
+`cluster-worker` starts a worker that reports its memory; `cluster-probe` lists the workers and adds up their memory. The protocol has no authentication: use it on a network you trust. `train --rpc` only checks that the addresses accept a connection; the training itself runs on the local device.
+
+## Options
+
+| Command | Options [default] |
+| :--- | :--- |
+| `info` | `--json` |
+| `doctor` | `--json` |
+| `benchmark` | `--dim` [256], `--json` |
+| `check` | - |
+| `score` | - |
+| `demo` | `demo_number` |
+| `train` | `--model` (mlp/lora/transformer) [mlp], `--data`, `--dim` [32], `--rank` [8], `--epochs` [5], `--lr` [0.001], `--batch-size` [16], `--seq-len` [32], `--backend` [auto], `--checkpoint`, `--resume`, `--rpc`, `-ts`, `--tensor-split`, `--cluster-rpc-servers`, `--cluster-split-mode`, `--cluster-tensor-split`, `--cluster-vram-budget`, `--vocab-slice`, `--chunk-layers`, `--stream-layers`, `--virtual-ram-pool` |
+| `cluster-worker` | `--host` [0.0.0.0], `--port` [50052], `--backend` [auto], `--guard-band` [300] |
+| `cluster-probe` | `--rpc` **required**, `--guard-band` [300] |
+| `peft` | `--type` (lora/dora) [lora], `--target` (llamacpp/bitnet/diffusion/vision/tts/stt) [llamacpp], `--dim` [64], `--rank` [8], `--alpha` [16.0], `--epochs` [5], `--lr` [0.001], `--batch-size` [16], `--backend` [auto], `--output` |
+| `diffusion-train` | `--image-dir` **required**, `--output`, `--prompt` [a photo of subject], `--resolution` (256/512/768) [512], `--epochs` [5], `--lr` [0.001], `--batch-size` [1], `--rank` [4], `--alpha` [1.0], `--backend` [auto] |
+| `vision-train` | `--data` **required**, `--output`, `--epochs` [5], `--lr` [0.001], `--batch-size` [1], `--rank` [4], `--alpha` [1.0], `--backend` [auto] |
+| `stt-train` | `--data` **required**, `--output`, `--epochs` [5], `--lr` [0.001], `--batch-size` [1], `--rank` [4], `--alpha` [1.0], `--backend` [auto] |
+| `tts-train` | `--data` **required**, `--output`, `--epochs` [5], `--lr` [0.001], `--batch-size` [1], `--rank` [4], `--alpha` [1.0], `--backend` [auto] |
+| `rl` | `--method` (grpo/dpo/ppo) [grpo], `--group-size` [4], `--epochs` [5], `--lr` [0.001], `--beta` [0.04], `--epsilon` [0.2], `--backend` [auto] |
+| `export` | `--adapter` **required**, `--target` (llamacpp/bitnet/diffusion/vision/tts/stt) **required**, `--output` **required**, `--base-model` [unknown] |
+| `component`, `model`, `instance` | control commands from `amv-component-sdk`; see `amv-train component --help` |
+
+`amv-train --version` prints the version. Notes:
+
+- `--stream-layers`, `--chunk-layers` and `--virtual-ram-pool` are accepted but do not change how the computation runs. `--vocab-slice N` limits the transformer output to the first N token ids.
+- `demo` and `score` need a source checkout (the example and test files are not in the wheel).
 
 ---
 

@@ -28,3 +28,21 @@ def test_missing_gpu_backend_stops_with_cause_and_action(monkeypatch, name, hint
             call(name)
         assert "[Cause] test cause" in str(info.value)
         assert hint in str(info.value)
+
+
+@pytest.mark.parametrize("cause,action", [
+    ("amv-runtime is not installed", "pip install amv-runtime"),
+    ("amv-runtime is installed, but libameva_vulkan.so could not be loaded", "no published download"),
+    ("amv-runtime is installed, but it found no usable Vulkan GPU", "ameva-vulkan doctor"),
+    ("Vulkan initialisation failed: OSError: x", "ameva-vulkan doctor"),
+    ("[amv-train:VulkanBackend] NumPy is missing", "pip install numpy"),
+])
+def test_vulkan_action_follows_the_cause(monkeypatch, cause, action):
+    monkeypatch.setattr(backend, "_BACKENDS", {"python": backend._BACKENDS["python"]})
+    monkeypatch.setitem(backend._UNAVAILABLE, "vulkan", cause)
+    with pytest.raises(ValueError) as info:
+        backend.set_backend("vulkan")
+    message = str(info.value)
+    assert action in message.split("[Action]")[1]
+    if action != "pip install amv-runtime":
+        assert "pip install amv-runtime" not in message

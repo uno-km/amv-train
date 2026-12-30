@@ -1,4 +1,4 @@
-# v3.0.5 (unreleased) — Runs that say what they used
+# v3.0.5 (2027-01-02) — Runs that say what they used
 
 ### Changed
 - `cluster-worker` says that it has no password when other devices can reach it.
